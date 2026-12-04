@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Student Dashboard - AGCE Activity Portal</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="server-url.js"></script>
+    <script src="config.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+</head>
+<body>
+<div class="container">
+    <div class="top-bar">
+        <div>
+            <h2 id="stuName">Welcome Student</h2>
+            <small id="stuPrn" style="color:#475569; font-weight:600;">PRN: </small>
+            <div class="dept-pill" id="stuDeptBadge">Department: Computer Science</div>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <span class="points-badge">Total Activity Points: <span id="totalPoints">0</span> / 100</span>
+            <button class="btn-danger" onclick="logout()">Logout</button>
+        </div>
+    </div>
+
+    <!-- Summary KPI Cards up to 4th Year (BE) -->
+    <div class="stats-grid">
+        <div class="stat-card">
+            <h4>Total Approved Certificates (Up to BE)</h4>
+            <div class="stat-value" id="approvedCertCount">0</div>
+        </div>
+        <div class="stat-card" style="border-left-color:#16a34a;">
+            <h4>Total Verified Points</h4>
+            <div class="stat-value" style="color:#16a34a;" id="cardPoints">0</div>
+        </div>
+        <div class="stat-card" style="border-left-color:#d97706;">
+            <h4>Total Submitted Activities</h4>
+            <div class="stat-value" style="color:#d97706;" id="totalSubCount">0</div>
+        </div>
+        <div class="stat-card" style="border-left-color:#0284c7;">
+            <h4>AICTE 100-Pt Graduation Goal</h4>
+            <div style="font-size:13px; font-weight:700; color:#0284c7; margin-top:6px;" id="progressLabel">0% Completed</div>
+            <div class="progress-wrap"><div class="progress-fill" id="progressBar" style="width:0%;"></div></div>
+        </div>
+    </div>
+
+    <!-- Official Verified Portfolio PDF Download with Unique QR Code -->
+    <div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:20px;">
+        <button class="btn-success" onclick="downloadVerifiedPortfolioPDF()">
+            Download Official Verified Portfolio (PDF with Unique QR Code)
+        </button>
+        <button class="btn-info" onclick="window.open(`verify_record.html?prn=${esc(user.prn)}`, '_blank')">
+            Preview Public Portfolio QR Verification
+        </button>
+    </div>
+
+    <!-- Hidden QR container for PDF generation -->
+    <div id="hiddenPortfolioQR" style="display:none;"></div>
+
+    <div class="card">
+        <h3>Submit New Activity Certificate</h3>
+        <div id="alumniNotice" style="display:none; background:#fef3c7; color:#92400e; padding:10px 14px; border-radius:8px; margin-bottom:10px; font-size:13.5px;">
+            You are marked as <strong>Alumni</strong>. You can still view your records and share your verified QR portfolio, but new activities cannot be submitted.
+        </div>
+        <form id="activityForm" class="grid">
+            <input type="text" id="title" placeholder="Activity Title (e.g. Smart India Hackathon)" required>
+            <select id="catId" required></select>
+            <select id="level" required>
+                <option value="College">College Level</option>
+                <option value="State">State Level</option>
+                <option value="National">National Level</option>
+                <option value="International">International Level</option>
+            </select>
+            <input type="date" id="activityDate" required>
+            <div style="grid-column: span 2;">
+                <label style="font-size: 13px; font-weight: bold;">Upload Proof Certificate (PDF / JPG / PNG):</label>
+                <input type="file" id="proofFile" accept=".pdf,.jpg,.jpeg,.png" required>
+            </div>
+            <button type="submit" style="grid-column: span 2;">Submit Activity for Faculty Verification</button>
+        </form>
+    </div>
+
+    <h3 style="margin-top: 25px; color:#1e3c72;">My Submitted Activities</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>Title</th>
+                <th>Category</th>
+                <th>Level</th>
+                <th>Date</th>
+                <th>Status</th>
+                <th>Points</th>
+                <th>Approved By</th>
+                <th>Faculty Remarks</th>
+                <th>Digital QR Certificate</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody id="activityTable"></tbody>
+    </table>
+</div>
+
+<!-- Digital QR Certificate Modal -->
+<div class="modal-overlay" id="certModal">
+    <div class="cert-modal">
+        <div class="cert-header">
+            <span class="badge badge-resolved" style="margin-bottom:6px;">✓ DIGITALLY VERIFIED CERTIFICATE</span>
+            <h2 style="color:#1e3c72; font-size:20px;">Arvind Gavali College of Engineering, Satara</h2>
+            <p style="font-size:12px; color:#64748b;" id="mDeptLine">Department of Computer Science</p>
+        </div>
+        <div class="cert-body">
+            <div style="flex:1; min-width:260px; font-size:14px;">
+                <p style="margin-bottom:6px;"><strong>Certificate ID:</strong> <span id="mCertCode" style="color:#1e3c72; font-family:monospace;"></span></p>
+                <p style="margin-bottom:6px;"><strong>Student Name:</strong> <span id="mStuName"></span></p>
+                <p style="margin-bottom:6px;"><strong>PRN & Year:</strong> <span id="mStuPrn"></span></p>
+                <p style="margin-bottom:6px;"><strong>Activity Title:</strong> <span id="mTitle"></span></p>
+                <p style="margin-bottom:6px;"><strong>Category & Level:</strong> <span id="mCatLevel"></span></p>
+                <p style="margin-bottom:6px;"><strong>Awarded Points:</strong> <span id="mPoints" style="color:#16a34a; font-weight:800;"></span></p>
+                <p style="margin-bottom:6px;"><strong>Approved By Faculty:</strong> <span id="mFaculty" style="color:#1e3c72; font-weight:700;"></span></p>
+                <p style="margin-bottom:6px;"><strong>Faculty Remarks:</strong> <span id="mRemarks"></span></p>
+            </div>
+            <div class="qr-box">
+                <div id="modalQrCode"></div>
+                <small style="display:block; margin-top:6px; font-weight:700; color:#1e3c72;">Scan to Verify</small>
+                <a id="mVerifyLink" href="#" target="_blank" style="font-size:11px; color:#0284c7;">Open Verification Link</a>
+            </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:20px; border-top:1px solid #e5e7eb; padding-top:14px;">
+            <button class="btn-success" onclick="downloadSingleCertPDF()">Download Digital Certificate (PDF)</button>
+            <button class="btn-danger" onclick="closeCertModal()">Close</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const user = JSON.parse(localStorage.getItem('user'));
+    if (!user || user.role !== 'STUDENT') window.location.href = 'index.html';
+
+    let allActivities = [];
+    let currentCert = null;
+
+    document.getElementById('stuName').textContent = user.name;
+    document.getElementById('stuPrn').textContent = `PRN: ${user.prn} | Year: ${user.academic_year}`;
+    if (user.dept_name) {
+        document.getElementById('stuDeptBadge').textContent = `Department: ${user.dept_name}`;
+    }
+
+    async function init() {
+        const catRes = await fetch(`${API_BASE}/api/admin/categories`);
+        const cats = await catRes.json();
+        const catSelect = document.getElementById('catId');
+        catSelect.innerHTML = '';
+        cats.forEach(c => catSelect.innerHTML += `<option value="${c.cat_id}">${esc(c.cat_name)} (Max ${c.max_points} pts)</option>`);
+
+        const ptsRes = await fetch(`${API_BASE}/api/student/points/${esc(user.prn)}`);
+        const ptsData = await ptsRes.json();
+        const pts = ptsData.total_points || 0;
+        document.getElementById('totalPoints').textContent = pts;
+        document.getElementById('cardPoints').textContent = pts;
+        document.getElementById('approvedCertCount').textContent = ptsData.approved_count || 0;
+        document.getElementById('totalSubCount').textContent = ptsData.total_submitted || 0;
+
+        const pct = Math.min(100, Math.round((pts / 100) * 100));
+        document.getElementById('progressLabel').textContent = `${pct}% Completed (${pts}/100 pts)`;
+        document.getElementById('progressBar').style.width = `${pct}%`;
+
+        const actRes = await fetch(`${API_BASE}/api/student/activities/${esc(user.prn)}`);
+        allActivities = await actRes.json();
+        const tbody = document.getElementById('activityTable');
+        tbody.innerHTML = '';
+
+        allActivities.forEach(a => {
+            const isApproved = a.status === 'Approved';
+            const digitalBtn = isApproved
+                ? `<button class="btn-success btn-sm" onclick="openDigitalCert(${a.activity_id})">Digital QR Certificate</button>`
+                : `<span style="color:#94a3b8; font-size:12px;">Available after Approval</span>`;
+
+            tbody.innerHTML += `
+                <tr>
+                    <td>
+                        <strong>${esc(a.title)}</strong><br>
+                        <a href="#" onclick="openProof('${esc(a.proof_path)}'); return false;" style="font-size:12px; color:#0284c7;">View Uploaded File</a>
+                    </td>
+                    <td>${esc(a.cat_name)}</td>
+                    <td>${a.level}</td>
+                    <td>${esc(a.activity_date)}</td>
+                    <td class="status-${a.status}">${a.status}</td>
+                    <td><strong>${a.awarded_points || 0}</strong></td>
+                    <td>${isApproved ? esc(a.approved_by_name || 'CS Faculty') : '-'}</td>
+                    <td>${a.remarks ? esc(a.remarks) : '-'}</td>
+                    <td>${digitalBtn}</td>
+                    <td>
+                        <button class="btn-danger btn-sm" onclick="deleteMyActivity(${a.activity_id})">Delete</button>
+                    </td>
+                </tr>`;
+        });
+    }
+    init();
+
+    function getVerifyUrl(query) {
+        const basePath = window.location.href.substring(0, window.location.href.lastIndexOf('/'));
+        return `${basePath}/verify_record.html?${query}`;
+    }
+
+    function openDigitalCert(activityId) {
+        currentCert = allActivities.find(x => x.activity_id === activityId);
+        if (!currentCert) return;
+
+        const code = currentCert.verification_code || `AGCE-2026-CERT-${String(currentCert.activity_id).padStart(4, '0')}`;
+        document.getElementById('mCertCode').textContent = code;
+        document.getElementById('mStuName').textContent = user.name;
+        document.getElementById('mStuPrn').textContent = `${user.prn} (${user.academic_year})`;
+        document.getElementById('mDeptLine').textContent = `Department: ${user.dept_name || 'Computer Science'}`;
+        document.getElementById('mTitle').textContent = currentCert.title;
+        document.getElementById('mCatLevel').textContent = `${currentCert.cat_name} (${currentCert.level})`;
+        document.getElementById('mPoints').textContent = `${currentCert.awarded_points} Points`;
+        document.getElementById('mFaculty').textContent = `${currentCert.approved_by_name || 'CS Faculty'} (${currentCert.approved_dept || 'Computer Science'})`;
+        document.getElementById('mRemarks').textContent = currentCert.remarks || 'Verified & Approved';
+
+        const verifyUrl = getVerifyUrl(`activityId=${currentCert.activity_id}`);
+        document.getElementById('mVerifyLink').href = verifyUrl;
+
+        const qrContainer = document.getElementById('modalQrCode');
+        qrContainer.innerHTML = '';
+        if (window.QRCode) {
+            new QRCode(qrContainer, {
+                text: verifyUrl,
+                width: 128,
+                height: 128,
+                colorDark: "#1e3c72",
+                colorLight: "#ffffff"
+            });
+        } else {
+            qrContainer.innerHTML = `<div style="padding:12px;font-size:11px;">ID: ${code}</div>`;
+        }
+
+        document.getElementById('certModal').style.display = 'flex';
+    }
+
+    function closeCertModal() {
+        document.getElementById('certModal').style.display = 'none';
+    }
+
+    function downloadSingleCertPDF() {
+        if (!currentCert) return;
+        const { jsPDF } = window.jspdf || {};
+        if (!jsPDF) { window.print(); return; }
+
+        const doc = new jsPDF({ orientation: 'landscape' });
+        const code = currentCert.verification_code || `AGCE-2026-CERT-${String(currentCert.activity_id).padStart(4, '0')}`;
+
+        doc.setDrawColor(30, 60, 114);
+        doc.setLineWidth(2);
+        doc.rect(10, 10, 277, 190);
+
+        doc.setFontSize(20);
+        doc.setTextColor(30, 60, 114);
+        doc.text("ARVIND GAVALI COLLEGE OF ENGINEERING, SATARA", 148, 28, { align: "center" });
+
+        doc.setFontSize(14);
+        doc.setTextColor(22, 163, 74);
+        doc.text("DIGITALLY VERIFIED ACTIVITY CERTIFICATE", 148, 40, { align: "center" });
+
+        doc.setFontSize(11);
+        doc.setTextColor(40, 40, 40);
+        let y = 60;
+        doc.text(`Verification Code: ${code}`, 25, y); y += 10;
+        doc.text(`Student Name: ${user.name}`, 25, y); y += 10;
+        doc.text(`PRN: ${user.prn}   |   Academic Year: ${user.academic_year}   |   Department: ${user.dept_name || 'Computer Science'}`, 25, y); y += 10;
+        doc.text(`Activity Title: ${currentCert.title}`, 25, y); y += 10;
+        doc.text(`Category: ${currentCert.cat_name}   |   Level: ${currentCert.level}   |   Date: ${currentCert.activity_date}`, 25, y); y += 10;
+        doc.text(`Awarded Activity Points: ${currentCert.awarded_points}`, 25, y); y += 10;
+        doc.text(`Approved By Faculty: ${currentCert.approved_by_name || 'CS Faculty'} (${currentCert.approved_dept || 'Computer Science'})`, 25, y); y += 10;
+        doc.text(`Remarks: ${currentCert.remarks || 'Verified'}`, 25, y);
+
+        const qrCanvas = document.querySelector('#modalQrCode canvas');
+        if (qrCanvas) {
+            const qrImg = qrCanvas.toDataURL('image/png');
+            doc.addImage(qrImg, 'PNG', 220, 60, 50, 50);
+            doc.setFontSize(9);
+            doc.text("Scan QR to Verify", 245, 116, { align: "center" });
+        }
+
+        doc.save(`${esc(user.prn)}_${code}.pdf`);
+    }
+
+    function downloadVerifiedPortfolioPDF() {
+        const approvedOnly = allActivities.filter(a => a.status === 'Approved');
+        if (approvedOnly.length === 0) {
+            alert('No Approved certificates available yet! Only faculty-approved certificates appear in the Official Verified Portfolio.');
+            return;
+        }
+
+        const verifyUrl = getVerifyUrl(`prn=${esc(user.prn)}`);
+        const hiddenDiv = document.getElementById('hiddenPortfolioQR');
+        hiddenDiv.innerHTML = '';
+        if (window.QRCode) {
+            new QRCode(hiddenDiv, { text: verifyUrl, width: 120, height: 120 });
+        }
+
+        setTimeout(() => {
+            const { jsPDF } = window.jspdf || {};
+            if (!jsPDF) { window.print(); return; }
+
+            const doc = new jsPDF();
+            doc.setFontSize(16);
+            doc.setTextColor(30, 60, 114);
+            doc.text("ARVIND GAVALI COLLEGE OF ENGINEERING, SATARA", 14, 18);
+
+            doc.setFontSize(12);
+            doc.setTextColor(22, 163, 74);
+            doc.text("OFFICIAL VERIFIED STUDENT ACTIVITY PORTFOLIO (UP TO 4TH YEAR)", 14, 26);
+
+            doc.setFontSize(10);
+            doc.setTextColor(30, 30, 30);
+            doc.text(`Student Name: ${user.name}`, 14, 36);
+            doc.text(`PRN: ${user.prn}  |  Year: ${user.academic_year}  |  Dept: ${user.dept_name || 'Computer Science'}`, 14, 42);
+            doc.text(`Total Approved Certificates: ${approvedOnly.length}  |  Total Verified Points: ${document.getElementById('totalPoints').textContent}`, 14, 48);
+
+            const qrCanvas = hiddenDiv.querySelector('canvas');
+            if (qrCanvas) {
+                doc.addImage(qrCanvas.toDataURL('image/png'), 'PNG', 165, 14, 30, 30);
+                doc.setFontSize(7.5);
+                doc.text("Scan Portfolio QR", 180, 48, { align: "center" });
+            }
+
+            const rows = approvedOnly.map((a, idx) => [
+                idx + 1,
+                a.verification_code || `AGCE-CERT-${a.activity_id}`,
+                a.title,
+                a.cat_name,
+                a.level,
+                a.activity_date,
+                a.approved_by_name || 'CS Faculty',
+                a.awarded_points
+            ]);
+
+            doc.autoTable({
+                startY: 56,
+                head: [['#', 'Verify ID', 'Activity Title', 'Category', 'Level', 'Date', 'Approved By', 'Pts']],
+                body: rows,
+                styles: { fontSize: 8 },
+                headStyles: { fillColor: [30, 60, 114] }
+            });
+
+            doc.save(`${esc(user.prn)}_Verified_Portfolio.pdf`);
+        }, 200);
+    }
+
+    async function deleteMyActivity(activityId) {
+        if (!confirm('Are you sure you want to delete this uploaded activity?')) return;
+        const res = await fetch(`${API_BASE}/api/student/activity/${activityId}?prn=${esc(user.prn)}`, {
+            method: 'DELETE'
+        });
+        if (res.ok) {
+            alert('Activity deleted successfully!');
+            init();
+        } else {
+            alert('Delete failed: ' + (await res.text()));
+        }
+    }
+
+    if (user && user.is_alumni) {
+        document.getElementById('alumniNotice').style.display = 'block';
+        document.querySelectorAll('#activityForm input, #activityForm select, #activityForm button').forEach(el => el.disabled = true);
+    }
+
+    document.getElementById('activityForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const formData = new FormData();
+        formData.append('prn', user.prn);
+        formData.append('catId', document.getElementById('catId').value);
+        formData.append('title', document.getElementById('title').value);
+        formData.append('level', document.getElementById('level').value);
+        formData.append('activityDate', document.getElementById('activityDate').value);
+        formData.append('proofFile', document.getElementById('proofFile').files[0]);
+
+        const res = await fetch(`${API_BASE}/api/student/submit-activity`, { method: 'POST', body: formData });
+        if (res.ok) {
+            alert('Activity Submitted!');
+            e.target.reset();
+            init();
+        } else {
+            alert('Submission failed: ' + (await res.text()));
+        }
+    });
+
+    function logout() { localStorage.clear(); window.location.href = 'index.html'; }
+</script>
+</body>
+</html>

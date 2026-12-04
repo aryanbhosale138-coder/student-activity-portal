@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>CS Faculty Verification & Records Portal</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="server-url.js"></script>
+    <script src="config.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <div>
+            <h2>Faculty Coordinator Portal</h2>
+            <small id="facInfo" style="color:#475569; font-weight:600;"></small>
+            <div class="dept-pill" id="facDeptPill">Department: Computer Science (CS)</div>
+        </div>
+        <button class="btn-danger" onclick="logout()">Logout</button>
+    </div>
+
+    <!-- KPI Cards -->
+    <div class="stats-grid">
+        <div class="stat-card">
+            <h4>CS Department Students</h4>
+            <div class="stat-value" id="kpiStudents">0</div>
+        </div>
+        <div class="stat-card" style="border-left-color:#d97706;">
+            <h4>Pending Verifications</h4>
+            <div class="stat-value" style="color:#d97706;" id="kpiPending">0</div>
+        </div>
+        <div class="stat-card" style="border-left-color:#16a34a;">
+            <h4>Total Approved Certificates</h4>
+            <div class="stat-value" style="color:#16a34a;" id="kpiApproved">0</div>
+        </div>
+        <div class="stat-card" style="border-left-color:#dc2626;">
+            <h4>Forwarded Helpline Complaints</h4>
+            <div class="stat-value" style="color:#dc2626;" id="kpiComplaints">0</div>
+        </div>
+    </div>
+
+    <!-- 1. Pending Verification Queue -->
+    <div class="card">
+        <h3>1. Pending Certificate Verifications (Approve / Return / Delete)</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Student (PRN & Year)</th>
+                    <th>Activity Title</th>
+                    <th>Category</th>
+                    <th>Level</th>
+                    <th>Proof</th>
+                    <th>Points</th>
+                    <th>Remarks</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody id="pendingTable"></tbody>
+        </table>
+    </div>
+
+    <!-- 2. Add New Student in CS Department -->
+    <div class="card">
+        <h3>2. Add New Student to Department (<span id="fixedDeptLabel">Computer Science</span>)</h3>
+        <form id="facAddStudentForm" class="grid">
+            <input type="text" id="fStuName" placeholder="Student Full Name" required>
+            <input type="text" id="fStuPrn" placeholder="PRN Number" required>
+            <input type="email" id="fStuEmail" placeholder="College Email ID" required>
+            <input type="password" id="fStuPass" placeholder="Password" required>
+            <input type="text" id="fStuDeptLocked" value="Computer Science (Fixed)" disabled style="background:#e2e8f0; font-weight:700;">
+            <select id="fStuYear" required>
+                <option value="FE">First Year (FE)</option>
+                <option value="SE">Second Year (SE)</option>
+                <option value="TE">Third Year (TE)</option>
+                <option value="BE">Final Year (BE)</option>
+            </select>
+            <button type="submit" style="grid-column: span 2;">Add Student to CS Department</button>
+        </form>
+    </div>
+
+    <!-- 3. Forwarded Helpline Complaints from Admin -->
+    <div class="card">
+        <h3>3. Helpline Complaints Forwarded by Admin</h3>
+        <p style="font-size:12.5px; color:#64748b; margin-bottom:8px;">
+            Only complaints reviewed and sent by Admin appear here.
+        </p>
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Student (PRN)</th>
+                    <th>Subject & Issue</th>
+                    <th>Admin Note</th>
+                    <th>Status</th>
+                    <th>Faculty Reply & Action</th>
+                </tr>
+            </thead>
+            <tbody id="facComplaintTable"></tbody>
+        </table>
+    </div>
+
+    <!-- 4. Complete Student Certificate Records Line-by-Line Preview & PDF Download -->
+    <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+            <h3>4. Complete Student Certificate Records (Line-by-Line Preview)</h3>
+            <button class="btn-success" onclick="downloadFacultyRecordsPDF()">
+                Download All Records Report (PDF)
+            </button>
+        </div>
+
+        <div class="filter-bar">
+            <input type="text" id="searchRec" placeholder="Search by Name, PRN, or Title..." oninput="renderAllRecords()">
+            <select id="filterStatus" onchange="renderAllRecords()">
+                <option value="ALL">All Status</option>
+                <option value="Approved">Approved</option>
+                <option value="Pending">Pending</option>
+                <option value="Returned">Returned</option>
+            </select>
+            <select id="filterYear" onchange="renderAllRecords()">
+                <option value="ALL">All Years</option>
+                <option value="FE">FE</option>
+                <option value="SE">SE</option>
+                <option value="TE">TE</option>
+                <option value="BE">BE</option>
+            </select>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Student & PRN</th>
+                    <th>Year</th>
+                    <th>Certificate Title</th>
+                    <th>Category</th>
+                    <th>Level</th>
+                    <th>Date</th>
+                    <th>Status</th>
+                    <th>Pts</th>
+                    <th>Verify Code</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody id="allRecordsTable"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    const user = JSON.parse(localStorage.getItem('user'));
+    if (!user || user.role !== 'FACULTY') window.location.href = 'index.html';
+
+    const deptId = user.dept_id || 1;
+    const deptName = user.dept_name || 'Computer Science';
+    document.getElementById('facInfo').textContent = `Logged in as: ${user.name} (${user.email})`;
+    document.getElementById('facDeptPill').textContent = `Department: ${deptName} (CS)`;
+    document.getElementById('fixedDeptLabel').textContent = deptName;
+    document.getElementById('fStuDeptLocked').value = `${deptName} (Department Locked)`;
+
+    let allDeptRecords = [];
+
+    async function loadDashboard() {
+        // 1. Pending
+        const penRes = await fetch(`${API_BASE}/api/faculty/pending?deptId=${deptId}`);
+        const pending = await penRes.json();
+        document.getElementById('kpiPending').textContent = pending.length;
+
+        const pBody = document.getElementById('pendingTable');
+        pBody.innerHTML = pending.length === 0 ? '<tr><td colspan="8" style="text-align:center;color:#64748b;">No pending certificates!</td></tr>' : '';
+        pending.forEach(item => {
+            pBody.innerHTML += `
+                <tr>
+                    <td><strong>${esc(item.student_name)}</strong><br><small>${esc(item.student_prn)} (${esc(item.academic_year)})</small></td>
+                    <td>${esc(item.title)}</td>
+                    <td>${esc(item.cat_name)}</td>
+                    <td>${item.level}</td>
+                    <td><a href="#" onclick="openProof('${esc(item.proof_path)}'); return false;" style="color:#0284c7;font-weight:600;">View Proof</a></td>
+                    <td><input type="number" id="pts_${item.activity_id}" value="${item.max_points}" min="0" max="${item.max_points}" style="width:65px;margin:0;"><br><small style="color:#64748b;">max ${item.max_points}</small></td>
+                    <td><input type="text" id="rem_${item.activity_id}" placeholder="Remarks..." style="margin:0;"></td>
+                    <td style="white-space:nowrap;">
+                        <button class="btn-success btn-sm" onclick="submitDecision(${item.activity_id}, 'Approved')">Approve</button>
+                        <button class="btn-warning btn-sm" onclick="submitDecision(${item.activity_id}, 'Returned')">Return</button>
+                        <button class="btn-danger btn-sm" onclick="deleteActivity(${item.activity_id})">Delete</button>
+                    </td>
+                </tr>`;
+        });
+
+        // 2. Students count
+        const stuRes = await fetch(`${API_BASE}/api/faculty/students?deptId=${deptId}`);
+        const students = await stuRes.json();
+        document.getElementById('kpiStudents').textContent = students.length;
+
+        // 3. All Records
+        const recRes = await fetch(`${API_BASE}/api/faculty/all-records?deptId=${deptId}`);
+        allDeptRecords = await recRes.json();
+        document.getElementById('kpiApproved').textContent = allDeptRecords.filter(r => r.status === 'Approved').length;
+        renderAllRecords();
+
+        // 4. Forwarded Complaints
+        const compRes = await fetch(`${API_BASE}/api/faculty/complaints?deptId=${deptId}`);
+        const complaints = await compRes.json();
+        document.getElementById('kpiComplaints').textContent = complaints.filter(c => c.status === 'Forwarded_To_Faculty').length;
+
+        const cBody = document.getElementById('facComplaintTable');
+        cBody.innerHTML = complaints.length === 0 ? '<tr><td colspan="6" style="text-align:center;color:#64748b;">No forwarded complaints.</td></tr>' : '';
+        complaints.forEach(c => {
+            const isResolved = c.status === 'Resolved';
+            cBody.innerHTML += `
+                <tr>
+                    <td>#${c.complaint_id}</td>
+                    <td><strong>${esc(c.student_name)}</strong><br><small>${esc(c.student_prn)}</small></td>
+                    <td><strong>${esc(c.subject)}</strong><br><small>${esc(c.description)}</small></td>
+                    <td><small>${esc(c.admin_note || '-')}</small></td>
+                    <td><span class="badge ${isResolved ? 'badge-resolved' : 'badge-forwarded'}">${c.status}</span></td>
+                    <td>
+                        ${isResolved
+                            ? `<small style="color:#166534;"><strong>Resolved:</strong> ${esc(c.faculty_reply)}</small>`
+                            : `<div style="display:flex;gap:6px;">
+                                <input type="text" id="creply_${c.complaint_id}" placeholder="Resolution note..." style="margin:0;">
+                                <button class="btn-success btn-sm" onclick="resolveComplaint(${c.complaint_id})">Resolve</button>
+                               </div>`
+                        }
+                    </td>
+                </tr>`;
+        });
+    }
+    loadDashboard();
+
+    function renderAllRecords() {
+        const q = document.getElementById('searchRec').value.toLowerCase();
+        const st = document.getElementById('filterStatus').value;
+        const yr = document.getElementById('filterYear').value;
+
+        const filtered = allDeptRecords.filter(r => {
+            const matchQ = r.student_name.toLowerCase().includes(q) || r.student_prn.toLowerCase().includes(q) || r.title.toLowerCase().includes(q);
+            const matchSt = (st === 'ALL') || (r.status === st);
+            const matchYr = (yr === 'ALL') || (r.academic_year === yr);
+            return matchQ && matchSt && matchYr;
+        });
+
+        const tbody = document.getElementById('allRecordsTable');
+        tbody.innerHTML = filtered.length === 0 ? '<tr><td colspan="11" style="text-align:center;color:#64748b;">No matching records found.</td></tr>' : '';
+        filtered.forEach((r, i) => {
+            tbody.innerHTML += `
+                <tr>
+                    <td>${i + 1}</td>
+                    <td><strong>${esc(r.student_name)}</strong><br><small>${esc(r.student_prn)}</small></td>
+                    <td>${esc(r.academic_year)}</td>
+                    <td><a href="#" onclick="openProof('${esc(r.proof_path)}'); return false;" style="color:#1e3c72;font-weight:600;">${esc(r.title)}</a></td>
+                    <td>${esc(r.cat_name)}</td>
+                    <td>${r.level}</td>
+                    <td>${esc(r.activity_date)}</td>
+                    <td class="status-${r.status}">${r.status}</td>
+                    <td><strong>${r.awarded_points}</strong></td>
+                    <td><small style="font-family:monospace;">${esc(r.verification_code || '-')}</small></td>
+                    <td><button class="btn-danger btn-sm" onclick="deleteActivity(${r.activity_id})">Delete</button></td>
+                </tr>`;
+        });
+    }
+
+    async function submitDecision(activityId, decision) {
+        const ptsInput = document.getElementById(`pts_${activityId}`);
+        const maxPts = parseInt(ptsInput.max);
+        let points = parseInt(ptsInput.value);
+        const remarks = document.getElementById(`rem_${activityId}`).value.trim();
+
+        if (decision === 'Approved') {
+            if (isNaN(points) || points < 0 || points > maxPts) {
+                alert(`Points must be between 0 and ${maxPts} for this category.`);
+                return;
+            }
+        } else {
+            points = 0;
+            if (!remarks) {
+                alert('Please write a remark so the student knows why it was returned.');
+                return;
+            }
+        }
+
+        const res = await fetch(`${API_BASE}/api/faculty/verify`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                activityId,
+                decision,
+                remarks: remarks,
+                points
+            })
+        });
+        if (res.ok) { alert(`Activity ${decision}!`); loadDashboard(); }
+        else alert('Failed: ' + (await res.text()));
+    }
+
+    async function deleteActivity(activityId) {
+        if (!confirm('Delete this wrongly uploaded certificate record permanently?')) return;
+        const res = await fetch(`${API_BASE}/api/faculty/activity/${activityId}`, { method: 'DELETE' });
+        if (res.ok) { alert('Certificate record deleted!'); loadDashboard(); }
+        else alert('Failed to delete!');
+    }
+
+    document.getElementById('facAddStudentForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const res = await fetch(`${API_BASE}/api/faculty/add-student`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                name: document.getElementById('fStuName').value,
+                prn: document.getElementById('fStuPrn').value,
+                email: document.getElementById('fStuEmail').value,
+                password: document.getElementById('fStuPass').value,
+                deptId: deptId,
+                year: document.getElementById('fStuYear').value
+            })
+        });
+        if (res.ok) {
+            alert(`Student added to ${deptName} department!`);
+            e.target.reset();
+            document.getElementById('fStuDeptLocked').value = `${deptName} (Department Locked)`;
+            loadDashboard();
+        } else {
+            alert('Failed! PRN or Email may already exist.');
+        }
+    });
+
+    async function resolveComplaint(complaintId) {
+        const reply = document.getElementById(`creply_${complaintId}`).value;
+        const res = await fetch(`${API_BASE}/api/faculty/complaints/${complaintId}/resolve`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ facultyReply: reply || 'Resolved by CS Faculty' })
+        });
+        if (res.ok) { alert('Complaint marked Resolved!'); loadDashboard(); }
+        else alert('Failed: ' + (await res.text()));
+    }
+
+    function downloadFacultyRecordsPDF() {
+        const { jsPDF } = window.jspdf || {};
+        if (!jsPDF) { window.print(); return; }
+
+        const doc = new jsPDF({ orientation: 'landscape' });
+        doc.setFontSize(15);
+        doc.setTextColor(30, 60, 114);
+        doc.text(`AGCE SATARA - ${deptName.toUpperCase()} STUDENT CERTIFICATE RECORDS`, 14, 16);
+
+        doc.setFontSize(10);
+        doc.setTextColor(60, 60, 60);
+        doc.text(`Generated by: ${user.name}   |   Total Records: ${allDeptRecords.length}`, 14, 23);
+
+        const rows = allDeptRecords.map((r, i) => [
+            i + 1,
+            r.student_prn,
+            r.student_name,
+            r.academic_year,
+            r.title,
+            r.cat_name,
+            r.level,
+            r.activity_date,
+            r.status,
+            r.awarded_points,
+            r.verification_code || '-'
+        ]);
+
+        doc.autoTable({
+            startY: 28,
+            head: [['#', 'PRN', 'Student Name', 'Year', 'Certificate Title', 'Category', 'Level', 'Date', 'Status', 'Pts', 'Verify ID']],
+            body: rows,
+            styles: { fontSize: 7.5 },
+            headStyles: { fillColor: [30, 60, 114] }
+        });
+
+        doc.save(`${deptName.replace(/\s+/g, '_')}_Student_Records.pdf`);
+    }
+
+    function logout() { localStorage.clear(); window.location.href = 'index.html'; }
+</script>
+</body>
+</html>
